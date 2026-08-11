@@ -34,8 +34,11 @@
 //!
 //! ```
 //! // Currently necessary: Allocators are feature-gated on nightly
-//! #![feature(allocator_api)]
+//! #![cfg_attr(feature = "nightly", feature(allocator_api))]
 //!
+//! #[cfg(not(feature = "nightly"))]
+//! use allocator_api2::{alloc::Allocator, vec::Vec};
+//! #[cfg(feature = "nightly")]
 //! use std::alloc::Allocator;
 //! use sodium_alloc::SodiumAllocator;
 //!
@@ -56,8 +59,11 @@
 //! Boxes also currently support the Allocator API:
 //!
 //! ```
-//! #![feature(allocator_api)]
+//! #![cfg_attr(feature = "nightly", feature(allocator_api))]
 //!
+//! #[cfg(not(feature = "nightly"))]
+//! use allocator_api2::{alloc::Allocator, boxed::Box};
+//! #[cfg(feature = "nightly")]
 //! use std::alloc::Allocator;
 //! use sodium_alloc::SodiumAllocator;
 //!
@@ -66,13 +72,15 @@
 //! println!("{:x?}", key);
 //! ```
 #![doc(html_root_url = "https://docs.rs/sodium-alloc/0.1.1")]
-#![feature(allocator_api)]
-#![feature(nonnull_slice_from_raw_parts)]
-#![feature(slice_ptr_get)]
-#![feature(slice_ptr_len)]
+#![cfg_attr(feature = "nightly", feature(allocator_api))]
 
 use libsodium_sys as sodium;
+
+#[cfg(not(feature = "nightly"))]
+use allocator_api2::alloc::{AllocError, Allocator, Layout};
+#[cfg(feature = "nightly")]
 use std::alloc::{AllocError, Allocator, Layout};
+
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
@@ -146,6 +154,9 @@ mod tests {
     use super::*;
     use std::alloc::Layout;
     use std::error::Error;
+
+    #[cfg(not(feature = "nightly"))]
+    use allocator_api2::vec::Vec;
 
     #[test]
     fn basic_allocation() -> Result<(), Box<dyn Error>> {

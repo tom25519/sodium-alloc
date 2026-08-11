@@ -10,4 +10,10 @@ keywords = ["allocator", "alloc", "libsodium", "memory", "sodium"]
 categories = ["api-bindings", "memory-management"]
 
 [dependencies]
+allocator-api2 = { version = "0.4.0", default-features = false, features = ["alloc", "fresh-rust"], optional = true }
 libsodium-sys-stable = "1.19.19"
+
+[features]
+stable = ["dep:allocator-api2"]
+nightly = []
+default = ["nightly"]
