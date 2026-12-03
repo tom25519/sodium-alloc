@@ -85,6 +85,10 @@ const PAGE_SIZE: usize = 4096;
 
 unsafe impl Allocator for SodiumAllocator {
     fn allocate(&self, mut layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        if layout.size() == 0 {
+            return Ok(NonNull::slice_from_raw_parts(layout.dangling_ptr(), 0));
+        }
+
         if layout.align() > PAGE_SIZE {
             return Err(AllocError);
         }
@@ -114,8 +118,10 @@ unsafe impl Allocator for SodiumAllocator {
         Ok(NonNull::slice_from_raw_parts(ptr, layout.size()))
     }
 
-    unsafe fn deallocate(&self, ptr: NonNull<u8>, _layout: Layout) {
-        sodium::sodium_free(ptr.as_ptr() as *mut c_void);
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+        if layout.size() > 0 {
+            sodium::sodium_free(ptr.as_ptr() as *mut c_void);
+        }
     }
 
     // We just use the default implementations of the other methods: Sodium doesn't provide any API
