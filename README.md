@@ -6,8 +6,6 @@ Rust [`Allocator`](https://doc.rust-lang.org/std/alloc/trait.Allocator.html)
 type that allocates memory using [Sodium](https://doc.libsodium.org/)'s secure
 memory utilities.
 
-**Requires nightly Rust**, as the `Allocator` API is not yet stable.
-
 This library implements `SodiumAllocator`, an `Allocator` which uses the
 [`sodium_malloc`](https://doc.libsodium.org/memory_management#guarded-heap-allocations)
 and corresponding `sodium_free` functions to manage memory. When managing
