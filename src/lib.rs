@@ -81,8 +81,14 @@ use std::ptr::NonNull;
 #[derive(Copy, Clone, Debug)]
 pub struct SodiumAllocator;
 
+const PAGE_SIZE: usize = 4096;
+
 unsafe impl Allocator for SodiumAllocator {
     fn allocate(&self, mut layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        if layout.align() > PAGE_SIZE {
+            return Err(AllocError);
+        }
+
         // Initialise libsodium, okay to call this multiple times from multiple threads, the actual
         // initialisation will only happen once.
         // We don't call this in other functions, as it's assumed we have to have called
