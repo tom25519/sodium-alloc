@@ -1,8 +1,6 @@
 //! [`Allocator`](std::alloc::Allocator) type that allocates memory using
 //! [Sodium](https://doc.libsodium.org/)'s secure memory utilities.
 //!
-//! **Requires nightly Rust**, as the `Allocator` API is not yet stable.
-//!
 //! This library implements [`SodiumAllocator`], an `Allocator` which uses the
 //! [`sodium_malloc`](https://doc.libsodium.org/memory_management#guarded-heap-allocations) and
 //! corresponding `sodium_free` functions to manage memory. When managing sensitive data in memory,
@@ -33,12 +31,6 @@
 //! its memory:
 //!
 //! ```
-//! // Currently necessary: Allocators are feature-gated on nightly
-//! #![cfg_attr(feature = "nightly", feature(allocator_api))]
-//!
-//! #[cfg(not(feature = "nightly"))]
-//! use allocator_api2::{alloc::Allocator, vec::Vec};
-//! #[cfg(feature = "nightly")]
 //! use std::alloc::Allocator;
 //! use sodium_alloc::SodiumAllocator;
 //!
@@ -59,11 +51,6 @@
 //! Boxes also currently support the Allocator API:
 //!
 //! ```
-//! #![cfg_attr(feature = "nightly", feature(allocator_api))]
-//!
-//! #[cfg(not(feature = "nightly"))]
-//! use allocator_api2::{alloc::Allocator, boxed::Box};
-//! #[cfg(feature = "nightly")]
 //! use std::alloc::Allocator;
 //! use sodium_alloc::SodiumAllocator;
 //!
@@ -72,15 +59,9 @@
 //! println!("{:x?}", key);
 //! ```
 #![doc(html_root_url = "https://docs.rs/sodium-alloc/0.1.1")]
-#![cfg_attr(feature = "nightly", feature(allocator_api))]
 
 use libsodium_sys as sodium;
-
-#[cfg(not(feature = "nightly"))]
-use allocator_api2::alloc::{AllocError, Allocator, Layout};
-#[cfg(feature = "nightly")]
 use std::alloc::{AllocError, Allocator, Layout};
-
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
@@ -154,9 +135,6 @@ mod tests {
     use super::*;
     use std::alloc::Layout;
     use std::error::Error;
-
-    #[cfg(not(feature = "nightly"))]
-    use allocator_api2::vec::Vec;
 
     #[test]
     fn basic_allocation() -> Result<(), Box<dyn Error>> {
