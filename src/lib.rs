@@ -15,6 +15,7 @@
 //! termination, and a guard page is placed before this.
 //! [`sodium_mlock`](https://doc.libsodium.org/memory_management#locking-memory) is used to
 //! instruct the operating system not to swap the memory to disk, or to include it in core dumps.
+//! Note that a failed `mlock` is silently ignored above the memory-lock limit (see `ulimit -l`).
 //!
 //! When memory is freed with `SodiumAllocator`, the `sodium_free` function is called, which will
 //! securely zero the memory before marking it as free. This means that for types allocated with
@@ -48,8 +49,6 @@
 //! std::mem::drop(my_vec);
 //! ```
 //!
-//! Boxes also currently support the Allocator API:
-//!
 //! ```
 //! use std::alloc::Allocator;
 //! use sodium_alloc::SodiumAllocator;
@@ -58,7 +57,7 @@
 //! let key = Box::new_in([0xca, 0xfe, 0xba, 0xbe], SodiumAllocator);
 //! println!("{:x?}", key);
 //! ```
-#![doc(html_root_url = "https://docs.rs/sodium-alloc/0.1.1")]
+#![doc(html_root_url = "https://docs.rs/sodium-alloc/0.2.0")]
 
 use libsodium_sys as sodium;
 use std::alloc::{AllocError, Allocator, Layout};
@@ -69,7 +68,7 @@ use std::ptr::NonNull;
 /// memory utilities.
 ///
 /// Allocation of memory using this struct is expensive - it shouldn't be used as a global
-/// allocator, but rather confied to manage memory for data structures storing sensitive
+/// allocator, but rather confined to manage memory for data structures storing sensitive
 /// information, such as keys, passwords, etc.
 ///
 /// When this Allocator frees memory, it is securely zeroed, so there is no need to implement
@@ -89,23 +88,29 @@ unsafe impl Allocator for SodiumAllocator {
             return Ok(NonNull::slice_from_raw_parts(layout.dangling_ptr(), 0));
         }
 
+        // `sodium_malloc` places the block directly in front of a trailing guard page: it
+        // returns `guard - size`, and `guard` is only guaranteed to be page-aligned. The start
+        // is therefore aligned to `align` if `size` is a multiple of `align` (ensured below) and
+        // `align` divides the page size. Alignments are powers of two, so that means
+        // `align <= PAGE_SIZE`; larger alignments cannot be honoured. (4096 is a lower bound
+        // for the page size, so this is conservative on systems with bigger pages.)
         if layout.align() > PAGE_SIZE {
             return Err(AllocError);
         }
 
-        // Initialise libsodium, okay to call this multiple times from multiple threads, the actual
-        // initialisation will only happen once.
-        // We don't call this in other functions, as it's assumed we have to have called
-        // `Self::allocate` to get some memory to do other things with (e.g: deallocate, grow).
+        // Initialise libsodium. `sodium_init` is thread-safe and returns early once done, but
+        // takes libsodium's global lock on every call; that is negligible next to the mmap,
+        // mprotect and mlock calls `sodium_malloc` makes anyway. Only `allocate` needs it: all
+        // other methods act on memory that `allocate` returned.
         init()?;
 
-        // Increase the size of the layout so it's a multiple of layout.align - as Sodium allocates
-        // memory at the end of the page, as long as the layout size is a multiple of the
-        // alignment, and the alignment is a power of 2, the allocation will be correctly aligned.
+        // Round the size up to a multiple of the alignment; `Layout` guarantees this cannot
+        // overflow. Layouts of Rust types are already padded, so their blocks still end
+        // exactly at the guard page. Only hand-made layouts (size % align != 0) gain up to
+        // `align - 1` bytes in front of it; those are part of the returned slice and are wiped
+        // by `sodium_free` like the rest.
         layout = layout.pad_to_align();
 
-        // Calling `sodium_malloc` with a size that's a multiple of n produces a pointer aligned to
-        // n.
         // SAFETY: This function returns a pointer to `layout.size()` of allocated memory, or NULL
         // if allocation failed. We immediately check for NULL in the next line, and return an
         // error if it occurs. If the result is not NULL, Sodium guarantees that the pointer will
