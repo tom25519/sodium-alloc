@@ -152,6 +152,33 @@ mod tests {
     use super::*;
     use std::error::Error;
 
+    /// Allocate `size`/`align`, check what `allocate` promises, write every byte of the
+    /// returned block (including padding), free it.
+    fn roundtrip(size: usize, align: usize) -> Result<(), Box<dyn Error>> {
+        let layout = Layout::from_size_align(size, align)?;
+        let ptr = SodiumAllocator.allocate(layout)?;
+        assert_eq!(
+            ptr.len(),
+            layout.pad_to_align().size(),
+            "{size}/{align}: length"
+        );
+        assert_eq!(ptr.as_ptr().addr() % align, 0, "{size}/{align}: alignment");
+        unsafe {
+            ptr.cast::<u8>().write_bytes(0x13, ptr.len());
+            SodiumAllocator.deallocate(ptr.cast(), layout);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn sizes() -> Result<(), Box<dyn Error>> {
+        // Tries to allocate up to 0.5GiB
+        for i in 0..=29 {
+            roundtrip(1 << i, 1)?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn reject_overaligned() {
         assert!(
@@ -162,44 +189,13 @@ mod tests {
     }
 
     #[test]
-    fn basic_allocation() -> Result<(), Box<dyn Error>> {
-        // Tries to allocate up to 0.5GiB
-        for i in 0..=29 {
-            let layout = Layout::from_size_align(1 << i, 1)?;
-            let ptr = SodiumAllocator.allocate(layout)?;
-
-            assert_eq!(ptr.len(), 1 << i);
-
-            unsafe {
-                SodiumAllocator.deallocate(ptr.cast(), layout);
+    fn alignments() -> Result<(), Box<dyn Error>> {
+        for align in [1, 2, 4, 8, 16, 64, 256, PAGE_SIZE] {
+            // Already padded (2x), needing padding, and a single byte.
+            for size in [align, 3 * align, align + 1, 1] {
+                roundtrip(size, align)?;
             }
         }
-        Ok(())
-    }
-
-    #[test]
-    fn alignment_correct() -> Result<(), Box<dyn Error>> {
-        // Test some repeated allocations, ensure that they're always aligned correctly
-        for _ in 0..100 {
-            let layout_a = Layout::from_size_align(13, 4)?;
-            let ptr_a = SodiumAllocator.allocate(layout_a)?;
-            assert_eq!(ptr_a.as_ptr().addr() % 4, 0);
-
-            let layout_b = Layout::from_size_align(12, 4)?;
-            let ptr_b = SodiumAllocator.allocate(layout_b)?;
-            assert_eq!(ptr_b.as_ptr().addr() % 4, 0);
-
-            let layout_c = Layout::from_size_align(20, 16)?;
-            let ptr_c = SodiumAllocator.allocate(layout_c)?;
-            assert_eq!(ptr_c.as_ptr().addr() % 16, 0);
-
-            unsafe {
-                SodiumAllocator.deallocate(ptr_a.cast(), layout_a);
-                SodiumAllocator.deallocate(ptr_b.cast(), layout_b);
-                SodiumAllocator.deallocate(ptr_c.cast(), layout_c);
-            }
-        }
-
         Ok(())
     }
 
@@ -217,15 +213,5 @@ mod tests {
         }
 
         Ok(())
-    }
-
-    #[test]
-    fn test_writing() {
-        for i in 0..=29 {
-            let mut v: Vec<u8, _> = Vec::with_capacity_in(1 << i, SodiumAllocator);
-            for _ in 0..(1 << i) {
-                v.push(0x13);
-            }
-        }
     }
 }
