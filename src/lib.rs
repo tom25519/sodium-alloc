@@ -125,7 +125,7 @@ unsafe impl Allocator for SodiumAllocator {
 
     unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
         if layout.size() > 0 {
-            sodium::sodium_free(ptr.as_ptr() as *mut c_void);
+            unsafe { sodium::sodium_free(ptr.as_ptr() as *mut c_void) };
         }
     }
 
