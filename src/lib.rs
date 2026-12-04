@@ -214,4 +214,30 @@ mod tests {
 
         Ok(())
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn guard_page_follows_block() {
+        use nix::sys::signal::Signal;
+        use nix::sys::wait::{WaitStatus, waitpid};
+        use nix::unistd::{ForkResult, fork};
+
+        let layout = Layout::new::<[u64; 8]>();
+        let ptr = SodiumAllocator.allocate(layout).unwrap();
+        let end = ptr.cast::<u8>().as_ptr().wrapping_add(ptr.len());
+        match unsafe { fork() }.unwrap() {
+            ForkResult::Child => {
+                // Only async-signal-safe operations after fork: the write must fault; if it
+                // does not, abort (SIGABRT) so the parent sees a different signal.
+                unsafe { end.write_volatile(0) };
+                std::process::abort();
+            }
+            ForkResult::Parent { child } => match waitpid(child, None).unwrap() {
+                // macOS reports access to a PROT_NONE page as SIGBUS.
+                WaitStatus::Signaled(_, Signal::SIGSEGV | Signal::SIGBUS, _) => {}
+                other => panic!("write past the block did not fault: {other:?}"),
+            },
+        }
+        unsafe { SodiumAllocator.deallocate(ptr.cast(), layout) };
+    }
 }

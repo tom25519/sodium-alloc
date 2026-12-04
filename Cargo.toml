@@ -11,3 +11,6 @@ categories = ["api-bindings", "memory-management"]
 
 [dependencies]
 libsodium-sys-stable = "1.19.19"
+
+[target.'cfg(unix)'.dev-dependencies]
+nix = { version = "0.32", default-features = false, features = ["process", "signal"] }
