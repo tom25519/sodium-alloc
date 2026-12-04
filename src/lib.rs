@@ -150,13 +150,21 @@ fn init() -> Result<(), AllocError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::alloc::Layout;
     use std::error::Error;
+
+    #[test]
+    fn reject_overaligned() {
+        assert!(
+            SodiumAllocator
+                .allocate(Layout::from_size_align(16, 2 * PAGE_SIZE).unwrap())
+                .is_err()
+        );
+    }
 
     #[test]
     fn basic_allocation() -> Result<(), Box<dyn Error>> {
         // Tries to allocate up to 0.5GiB
-        for i in 0..29 {
+        for i in 0..=29 {
             let layout = Layout::from_size_align(1 << i, 1)?;
             let ptr = SodiumAllocator.allocate(layout)?;
 
@@ -175,15 +183,15 @@ mod tests {
         for _ in 0..100 {
             let layout_a = Layout::from_size_align(13, 4)?;
             let ptr_a = SodiumAllocator.allocate(layout_a)?;
-            assert_eq!(ptr_a.as_ptr() as *mut () as u8 % 4, 0);
+            assert_eq!(ptr_a.as_ptr().addr() % 4, 0);
 
             let layout_b = Layout::from_size_align(12, 4)?;
             let ptr_b = SodiumAllocator.allocate(layout_b)?;
-            assert_eq!(ptr_b.as_ptr() as *mut () as u8 % 4, 0);
+            assert_eq!(ptr_b.as_ptr().addr() % 4, 0);
 
             let layout_c = Layout::from_size_align(20, 16)?;
             let ptr_c = SodiumAllocator.allocate(layout_c)?;
-            assert_eq!(ptr_c.as_ptr() as *mut () as u8 % 16, 0);
+            assert_eq!(ptr_c.as_ptr().addr() % 16, 0);
 
             unsafe {
                 SodiumAllocator.deallocate(ptr_a.cast(), layout_a);
@@ -197,13 +205,15 @@ mod tests {
 
     #[test]
     fn zero_size_alloc() -> Result<(), Box<dyn Error>> {
-        let layout = Layout::from_size_align(0, 1)?;
-        let ptr = SodiumAllocator.allocate(layout)?;
+        for align in [1, 8, PAGE_SIZE, 2 * PAGE_SIZE] {
+            let layout = Layout::from_size_align(0, align)?;
+            let ptr = SodiumAllocator.allocate(layout)?;
 
-        assert_eq!(ptr.len(), 0);
+            assert_eq!(ptr.len(), 0);
 
-        unsafe {
-            SodiumAllocator.deallocate(ptr.cast(), layout);
+            assert_eq!(ptr.as_ptr().addr() % align, 0);
+
+            unsafe { SodiumAllocator.deallocate(ptr.cast(), layout) };
         }
 
         Ok(())
@@ -211,7 +221,7 @@ mod tests {
 
     #[test]
     fn test_writing() {
-        for i in 0..29 {
+        for i in 0..=29 {
             let mut v: Vec<u8, _> = Vec::with_capacity_in(1 << i, SodiumAllocator);
             for _ in 0..(1 << i) {
                 v.push(0x13);
